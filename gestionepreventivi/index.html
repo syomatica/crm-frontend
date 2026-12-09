@@ -2902,7 +2902,8 @@ function nuovoProtocollo() {
     maxProgressivo.success(function (resp) {
         swal({
             title: "",
-            text: 'Verrà creata una nuova offerta in stato iniziale.\nConferma o modifica il n° progressivo offerta per proseguire',
+            text: crmTestoPopupCodice('Verrà creata una nuova offerta in stato iniziale.\nConferma o modifica il n° progressivo offerta per proseguire', resp), // PC-154
+            html: !!resp.modello,
             type: "input",
             inputValue: (resp.progressivo + 1),
             confirmButtonText: "Crea",
@@ -2941,17 +2942,17 @@ function nuovoProtocollo() {
                 });
             });
             nuovoPrev.error(function (r) {
-                swal({
-                    title: '',
-                    type: 'error',
-                    text: JSON.parse(r.responseText).ERROR,
-                    allowEscapeKey: false,
-                    allowOutsideClick: false,
-                });
+                // PC-276: l'errore (n° non valido o gia' assegnato) resta nel popup, che non si chiude
+                var msg = 'Errore nella creazione dell\'offerta';
+                try { msg = JSON.parse(r.responseText).ERROR || msg; } catch (e) {}
+                swal.showInputError(msg);
+                $('.sweet-alert input').prop('disabled', false);
+                $('.sweet-alert button.confirm').prop('disabled', false);
             });
         });
         setTimeout(function () {
             $('.sweet-alert input').prop('disabled', false);
+            crmBindAnteprimaCodice(resp); // PC-154
         }, 100);
     });
 }
@@ -4316,13 +4317,14 @@ function duplicaPreventivo(){
     maxProgressivo.success(function (resp) {
         swal({
             title: "",
-            text: 'Verrà creato una nuova offerta con gli stessi dati.\nConferma o modifica il n° progressivo offerta per proseguire',
+            text: crmTestoPopupCodice('Verrà creato una nuova offerta con gli stessi dati.\nConferma o modifica il n° progressivo offerta per proseguire', resp), // PC-154
+            html: !!resp.modello,
             type: "input",
             inputValue: (resp.progressivo + 1),
             confirmButtonText: "Duplica",
             cancelButtonText: "Annulla",
             showCancelButton: true,
-            closeOnConfirm: true,
+            closeOnConfirm: false, // PC-276: in caso di errore il popup resta aperto
             inputPlaceholder: "Codice Protocollo",
             showLoaderOnConfirm: true
         }, function (inputValue) {
@@ -4356,17 +4358,17 @@ function duplicaPreventivo(){
                 });
             });
             nuovoPrev.error(function (r) {
-                swal({
-                    title: '',
-                    type: 'error',
-                    text: JSON.parse(r.responseText).ERROR,
-                    allowEscapeKey: false,
-                    allowOutsideClick: false,
-                });
+                // PC-276: l'errore (n° non valido o gia' assegnato) resta nel popup
+                var msg = 'Errore nella duplicazione dell\'offerta';
+                try { msg = JSON.parse(r.responseText).ERROR || msg; } catch (e) {}
+                swal.showInputError(msg);
+                $('.sweet-alert input').prop('disabled', false);
+                $('.sweet-alert button.confirm').prop('disabled', false);
             });
         });
         setTimeout(function () {
             $('.sweet-alert input').prop('disabled', false);
+            crmBindAnteprimaCodice(resp); // PC-154
         }, 100);
     });
 }
