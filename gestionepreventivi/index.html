@@ -1470,6 +1470,7 @@ $(document).ready(function () {
     // PC-309: Tag 1 come scelta di un progetto PME del cliente, solo se attivo per il tenant
     crmFeatures(function (list) {
         if (list.indexOf('tag1-pme-project') >= 0) attivaTag1Pme();
+        ordinePme = list.indexOf('ordine-pme-sottoprogetto') >= 0; // PC-298
     });
     
     moment.locale('it');
@@ -3669,6 +3670,8 @@ function generaCommessa(){
         return;
     }
 
+    if (ordinePme) { generaCommessaOrdinePme(); return; } // PC-298
+
     if(!isPme){
         var luogo = $('#luogoIntervento').val();
         var att = $('#tipologiaAttivita').val();
@@ -3766,6 +3769,53 @@ function generaCommessa(){
 
 }
 
+
+// PC-298 – "Genera commessa" per i tenant con la funzione ordine-pme-sottoprogetto (Schindler):
+// la commessa prende il codice dell'offerta e in PlanningPME nascono sottoprogetto (sotto la Nave del
+// Tag 1) ed evento da pianificare. Le regole (tipi offerta pianificati, risorse) stanno nel backend.
+var ordinePme = false;
+
+function generaCommessaOrdinePme() {
+    var esc = function (t) { return $('<div>').text(t || '').html(); };
+    var codice = $('#codice').val();
+    var nave = $('#luogoIntervento').val() || '';
+    var dataOfferta = moment($('#data').val(), "DD MMMM, YYYY").toDate();
+    swal({
+        title: "Nuova commessa",
+        text: '<p>Verrà generata la commessa <b>' + esc(codice) + '</b>.</p>' +
+            '<p style="font-size:13px">Per i tipi offerta pianificati, in PlanningPME verrà creato il sottoprogetto <b>' +
+            esc(codice) + '</b> sotto la nave <b>' + (esc(nave) || '—') +
+            '</b> con l\'evento da pianificare (data di oggi, 1 giorno). Per i ricambi solo la commessa CRM.</p>' +
+            '<div style="text-align:left; margin-top:10px"><label>Data commessa:</label>' +
+            '<input id="swal-data" type="date" class="form-control" value="' + moment().format('YYYY-MM-DD') + '" style="display: flex; height: 22px"></div>',
+        html: true,
+        confirmButtonText: "Crea Commessa",
+        cancelButtonText: "Annulla",
+        showCancelButton: true,
+        closeOnConfirm: false,
+        showLoaderOnConfirm: true
+    }, function () {
+        var data = $('#swal-data').val();
+        if (!data) { swal.showInputError("Data mancante"); return false; }
+        if (dataOfferta > moment(data, "YYYY-MM-DD").toDate()) {
+            swal.showInputError("La data della commessa è inferiore a quella dell'offerta");
+            return false;
+        }
+        var payload = { data: data, codCommessa: "" + codice, idPreventivo: parseInt(idGlobale) };
+        $.post(server + 'secure/preventivi/preventivo/commessa', JSON.stringify(payload))
+            .success(function () {
+                noty({ text: 'Commessa Generata', layout: 'topCenter', type: 'success', killer: true, timeout: 2000 });
+                sessionStorage.setItem('idCommessa', idGlobale);
+                location.href = "../gestionecommesse/";
+            })
+            .error(function (r) {
+                var msg = 'Errore nella generazione della commessa';
+                try { msg = JSON.parse(r.responseText).ERROR || msg; } catch (e) {}
+                swal({ title: '', type: 'error', text: msg, allowEscapeKey: false, allowOutsideClick: false });
+            });
+    });
+    setTimeout(function () { $('.sweet-alert input').prop('disabled', false); }, 100);
+}
 
 function integrazioneCommessa(){
 
