@@ -4239,7 +4239,8 @@ function duplicaPreventivo(){
     maxProgressivo.success(function (resp) {
         swal({
             title: "",
-            text: 'Verrà creato una nuova offerta con gli stessi dati.\nConferma o modifica il n° progressivo offerta per proseguire',
+            text: crmTestoPopupCodice('Verrà creato una nuova offerta con gli stessi dati.\nConferma o modifica il n° progressivo offerta per proseguire', resp), // PC-154
+            html: !!resp.modello,
             type: "input",
             inputValue: (resp.progressivo + 1),
             confirmButtonText: "Duplica",
@@ -4262,6 +4263,7 @@ function duplicaPreventivo(){
         });
         setTimeout(function () {
             $('.sweet-alert input').prop('disabled', false);
+            crmBindAnteprimaCodice(resp); // PC-154
         }, 100);
     });
 }

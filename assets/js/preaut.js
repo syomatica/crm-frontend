@@ -119,5 +119,25 @@ if (typeof Pace !== 'undefined' && typeof $.blockUI === 'function') {
     });
 }
 
-
-
+// PC-154: anteprima del codice offerta nei popup "Nuova offerta" / "Duplica".
+// Il backend (/secure/preventivi/progressivo) restituisce "modello" solo per i tenant con
+// numerazione codificata (es. Schindler "4-MAC-26.{nnn}"); per gli altri tenant nessuna anteprima.
+// Il codice definitivo lo assegna comunque il server.
+function crmCodiceOfferta(modello, n){
+    var s = String(n == null ? '' : n).trim();
+    if (!/^\d+$/.test(s) || parseInt(s, 10) < 1) return '\u2014';
+    s = String(parseInt(s, 10));
+    while (s.length < 3) s = '0' + s;
+    return modello.replace('{nnn}', s);
+}
+function crmTestoPopupCodice(testo, resp){
+    if (!resp || !resp.modello) return testo;
+    return testo.replace(/\n/g, '<br>') + '<br><br>Codice offerta: <b id="crmAnteprimaCodice"></b>';
+}
+function crmBindAnteprimaCodice(resp){
+    if (!resp || !resp.modello) return;
+    var $i = $('.sweet-alert input');
+    var upd = function(){ $('#crmAnteprimaCodice').text(crmCodiceOfferta(resp.modello, $i.val())); };
+    $i.off('input.pc154').on('input.pc154', upd);
+    upd();
+}
