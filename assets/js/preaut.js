@@ -8,10 +8,12 @@ function crmDisabledModules(cb){
         return (csv||'').split(',').map(function(m){ return (m||'').trim(); }).filter(Boolean);
     }
     try {
+        // PC-284: la copia in sessionStorage si usa subito (niente attesa per menu e tab), ma l'elenco
+        // si RILEGGE SEMPRE dal backend: una sessione aperta prima di un rilascio teneva in cache un
+        // elenco vecchio (es. solo "scadenzario") e i moduli disabilitati dopo (es. "settori") restavano
+        // visibili fino a un nuovo login. Se l'elenco aggiornato e' diverso, il callback viene richiamato.
         var dm = sessionStorage.getItem('disabledModules');
-        if (dm) { cb(toList(dm)); return; }
-        // cache assente o vuota ('' = lista vuota oppure risposta ottenuta senza tenant risolto):
-        // si rilegge dal backend, la chiamata e' leggera e cosi' un '' anomalo non resta appiccicato.
+        if (dm) { cb(toList(dm)); }
         // PC-282: la variabile globale `server` e' definita da ../server.js, incluso in FONDO alle
         // pagine via document.write. Il callback di $.get("menu.mst") puo' scattare PRIMA che
         // server.js sia stato eseguito (su localhost quasi sempre, in prod a intermittenza): in quel
@@ -21,8 +23,9 @@ function crmDisabledModules(cb){
             if (typeof server === 'undefined') return;
             $.get(server + 'secure/crm/features').done(function(r){
                 var arr = (r && r.disabledModules) ? r.disabledModules : [];
-                sessionStorage.setItem('disabledModules', arr.join(','));
-                cb(arr);
+                var csv = arr.join(',');
+                sessionStorage.setItem('disabledModules', csv);
+                if (!dm || csv !== dm) cb(arr);
             });
         });
     } catch(e){}

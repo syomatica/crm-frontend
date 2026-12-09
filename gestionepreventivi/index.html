@@ -1526,6 +1526,21 @@ $(document).ready(function () {
 				return (type === 'display' || type === 'filter') ? moment(d).format('DD MMM YYYY') : moment(d).valueOf();
 			}
 		}, {
+			// PC-283: ordinamento "naturale" del Codice sull'intero elenco. Prima era alfabetico
+			// (1, 10, 100, 11...; con i codici 4-MAC 1865 finiva prima di 866). Per l'ordinamento
+			// ogni gruppo di cifre e' riempito di zeri: anno, numero e revisione si confrontano come
+			// numeri (4-MAC-26.866 < 4-MAC-26.1865 < 4-MAC-26.1865_Rev1 < 4-MAC-27.001).
+			"targets" : [1],
+			"type" : "string",
+			"render" : function (d, type) {
+				if (type === 'sort' || type === 'type') {
+					return String(d == null ? '' : d).toLowerCase().replace(/\d+/g, function (n) {
+						return ('0000000000' + n).slice(-10);
+					});
+				}
+				return d;
+			}
+		}, {
 			// PC-259: "% chiusura" numerica e ordinabile; vuota se non valorizzata
 			"targets" : [8],
 			"type" : "num",
