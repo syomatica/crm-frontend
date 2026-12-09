@@ -31,6 +31,28 @@ function crmDisabledModules(cb){
     } catch(e){}
 }
 
+// PC-309: funzioni facoltative attive per il tenant (crm.tenant.features.<company>, es. Schindler:
+// tag1-pme-project). Stesso schema di crmDisabledModules: copia di sessione subito, poi sempre
+// riletta dal backend e callback richiamato se cambiata. Il callback deve essere idempotente.
+function crmFeatures(cb){
+    function toList(csv){
+        return (csv||'').split(',').map(function(m){ return (m||'').trim(); }).filter(Boolean);
+    }
+    try {
+        var ft = sessionStorage.getItem('crmFeatures');
+        if (ft) { cb(toList(ft)); }
+        $(function(){
+            if (typeof server === 'undefined') return;
+            $.get(server + 'secure/crm/features').done(function(r){
+                var arr = (r && r.features) ? r.features : [];
+                var csv = arr.join(',');
+                sessionStorage.setItem('crmFeatures', csv);
+                if (!ft || csv !== ft) cb(arr);
+            });
+        });
+    } catch(e){}
+}
+
 function eventMenu(){
 
     // CS-280 (PC-152): nasconde le voci di menu dei moduli disabilitati per il tenant corrente.
