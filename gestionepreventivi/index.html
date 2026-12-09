@@ -484,6 +484,9 @@
                                                             <label class="confCategoria1"></label>
                                                             <input class="form-control input-sm" id="luogoIntervento"
                                                                 type="text" />
+                                                            <!-- PC-309: funzione di tenant tag1-pme-project (Schindler: Ship name) -->
+                                                            <select class="form-control input-sm" id="luogoInterventoPme"
+                                                                style="width: 100%; display: none"></select>
                                                         </div>
                                                     </div>
                                                     <div class="col-md-6">
@@ -1464,6 +1467,10 @@ var importoOpzTouched = false;
 var isPme =  sessionStorage['pme'] == 'true' ? true : false;
 
 $(document).ready(function () {	
+    // PC-309: Tag 1 come scelta di un progetto PME del cliente, solo se attivo per il tenant
+    crmFeatures(function (list) {
+        if (list.indexOf('tag1-pme-project') >= 0) attivaTag1Pme();
+    });
     
     moment.locale('it');
     numeral.language('it', {
@@ -1777,6 +1784,13 @@ $('#commessapadre').on('select2:select', function () {
 
 $('#tipo').on('select2:select', function () {
     preventivo.idTipoPreventivo = $('#tipo').val();
+});
+
+// PC-309: cambio cliente da parte dell'utente -> si ricaricano i progetti PME e si azzera il Tag 1
+$('#intestatoa').on('select2:select', function () {
+    if (!tag1Pme) return;
+    $('#luogoIntervento').val('');
+    caricaProgettiTag1(parseInt($(this).val(), 10), 0, '');
 });
 
 $('#intestatoa').on('select2:selecting', function () {
@@ -2603,6 +2617,7 @@ function dettagliPreventivo(idPreventivo) {
         $('#intestatoa').val(response.idClifo).trigger('change');
 
         $('#luogoIntervento').val(response.luogoIntervento);
+        caricaProgettiTag1(response.idClifo, response.idProgettoPme, response.luogoIntervento); // PC-309
         $('#tipologiaAttivita').val(response.tipologiaAttivita);
 
         $('#stato').val(response.idStatoPreventivo).trigger('change');
@@ -2910,6 +2925,60 @@ function inizializzaTabellaSpese(arraySpese) {
     }
 }
 
+// PC-309 – funzione di tenant "tag1-pme-project" (Schindler: Tag 1 = Ship name = Nave PME).
+// Il campo testo #luogoIntervento resta il dato salvato (lista, PDF, footer invariati) ma viene
+// nascosto e valorizzato dalla tendina #luogoInterventoPme con i progetti PME del cliente;
+// la chiave del progetto va in idProgettoPme.
+var tag1Pme = false;
+var idProgettoPme = 0;
+var tag1PmeReq = 0;
+
+function attivaTag1Pme() {
+    if (tag1Pme) return;
+    tag1Pme = true;
+    $('#luogoIntervento').hide();
+    var $s = $('#luogoInterventoPme');
+    $s.show().select2({ width: '100%', placeholder: 'Seleziona...', allowClear: true });
+    $s.on('select2:select select2:unselect', function () {
+        var o = $s.find(':selected');
+        var key = parseInt(o.val(), 10) || 0;
+        idProgettoPme = key;
+        $('#luogoIntervento').val(key > 0 ? o.data('label') : (o.data('testo') || ''));
+    });
+    if (preventivo) caricaProgettiTag1(preventivo.idClifo, preventivo.idProgettoPme, preventivo.luogoIntervento);
+}
+
+function caricaProgettiTag1(idClifo, keySel, testo) {
+    if (!tag1Pme) return;
+    var req = ++tag1PmeReq;            // vale solo l'ultima richiesta (cambi cliente ravvicinati)
+    var $s = $('#luogoInterventoPme');
+    keySel = parseInt(keySel, 10) || 0;
+    idProgettoPme = keySel;
+    $s.empty().append(new Option('', '', false, false));
+    function finisci(progetti) {
+        if (req !== tag1PmeReq) return;
+        (progetti || []).forEach(function (p) {
+            $s.append($('<option>').val(p.key).text(p.label).data('label', p.label));
+        });
+        if (keySel > 0 && !$s.find('option[value="' + keySel + '"]').length) {
+            $s.append($('<option>').val(keySel).text((testo || ('Progetto ' + keySel)) + ' (non piu\' attivo in PME)').data('label', testo || ''));
+        }
+        if (keySel <= 0 && testo) {   // offerte precedenti: testo libero non collegato
+            $s.append($('<option>').val('0').text(testo + ' (non collegata a PME)').data('testo', testo));
+        }
+        $s.val(keySel > 0 ? String(keySel) : (testo ? '0' : '')).trigger('change.select2');
+    }
+    if (!idClifo) { finisci([]); return; }
+    $.getJSON(server + 'secure/preventivi/pme/progetti?idClifo=' + idClifo)
+        .done(function (r) { finisci(r && r.progetti); })
+        .fail(function (x) {
+            finisci([]);
+            var m = 'Impossibile leggere i progetti PME';
+            try { m = JSON.parse(x.responseText).ERROR || m; } catch (e) {}
+            noty({ text: m, layout: 'topCenter', type: 'warning', killer: true, timeout: 3000 });
+        });
+}
+
 function nuovoProtocollo() {
 
     var maxProgressivo = $.get(server + 'secure/preventivi/progressivo?anno=' + moment().year());
@@ -3078,7 +3147,7 @@ function setupModifica(){
     $("#eliminaPreventivo").hide();
 
     if(locked >= 2){
-        $("#tipo,#luogoIntervento,#tipologiaAttivita,#stato,#vendita,#stimachiusuracontratto,#priorita,#noteInterne,#noteTecniche,#noteRichiesteCliente,#btNewAllegato").prop('disabled', false);
+        $("#tipo,#luogoIntervento,#luogoInterventoPme,#tipologiaAttivita,#stato,#vendita,#stimachiusuracontratto,#priorita,#noteInterne,#noteTecniche,#noteRichiesteCliente,#btNewAllegato").prop('disabled', false);
 
         // Offerta bloccata: NON consentire modifiche alle griglie (niente eliminazione righe)
         tabConf.contextMenu = false;
@@ -3451,6 +3520,7 @@ function salvaModPrev(confermato) {
         idClifo: !isNaN(idClifoSel) ? idClifoSel : undefined,
 
         luogoIntervento: $('#luogoIntervento').val(),
+        idProgettoPme: tag1Pme ? idProgettoPme : undefined, // PC-309: inviato solo se la funzione e' attiva
         tipologiaAttivita: $('#tipologiaAttivita').val(),
 
         dataIpotesiFatturazione: moment($('#stimachiusuracontratto').val(), 'YYYY-MM-DD').format('YYYY-MM-DD'),
